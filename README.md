@@ -1,16 +1,61 @@
-# line_backup_viewer
+# LINEトークビューア (LINE Backup Viewer)
 
-A new Flutter project.
+LINEのトーク履歴（テキストバックアップ）を取り込んで、PCやスマホ上でLINE風の画面として閲覧・全件横断検索ができるFlutterアプリケーションです。
+事前にPythonで重複排除および日付階層型へのクレンジングを行うため、軽量かつ高速に動作します。
 
-## Getting Started
+## 🚀 使い方（セットアップ手順）
 
-This project is a starting point for a Flutter application.
+アプリにトーク履歴を表示させるには、以下の **4ステップ** を順に行ってください。
 
-A few resources to get you started if this is your first Flutter project:
+### 1. LINEトークの準備
+閲覧したいLINEのトーク画面から「トーク履歴を送信」を実行し、テキストファイル（`.txt`）として保存（コピー）します。
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+### 2. トーク履歴のJSON化
+1. 保存した `.txt` ファイルを `lineLineRetrieve/`（Pythonスクリプトがあるフォルダ）に配置します。
+2. ターミナル等で `main.py` を実行します。
+   ```bash
+   python main.py
+   ```
+3. スクリプトが完了すると、ファイル名から余分な数字などが削られ、重複が排除された日付階層型の `.json` ファイルが自動出力されます。
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+### 3. アプリへの格納 (Assets)
+生成された `.json` ファイルを、Flutterプロジェクトの `assets/` フォルダ内に格納します。
+```text
+flutter_project/
+├── assets/
+│   └── メルヘンで.json
+└── pubspec.yaml
+```
+※ アプリ起動時に `assets/` フォルダ内を自動スキャンするため、ファイルを追加するだけで自動的に新しい部屋が認識されます。
+
+### 4. 自分の投稿位置の調整（必要に応じて）
+デフォルトでは送信者が「自分」となっているメッセージが右側に表示されますが、特定のユーザー名（例: `翔吾` など）を自分の投稿として右側に表示させたい場合は、以下のファイルを修正します。
+
+* **修正ファイル:** `.env`
+* **修正箇所:** `MY_NAME`を自分の名前にしてください。
+
+
+---
+
+## 💻 開発・検証環境での動かし方
+
+プロジェクトをPC（Windows / Mac）上で直接起動して検証することができます。
+
+```bash
+# 依存関係の解決
+flutter pub get
+
+# 実行中の環境（ターゲットデバイス）の確認
+flutter devices
+
+# PCアプリとして起動 (Mac環境の場合)
+flutter run --dart-define-from-file=.env -d macos
+
+```
+
+## 📱 スマホ実機へのデプロイ
+AndroidやiPhoneの端末へデプロイする際は、以下のコマンドを実行します。アセットに含めたJSONファイルもすべてアプリ内にパッケージングされるため、完全オフラインで動作します。
+
+```bash
+flutter run --release --dart-define-from-file=.env
+```
