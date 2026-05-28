@@ -92,7 +92,8 @@ class _HomeViewState extends State<HomeView> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (context) => SearchView(rooms: _rooms)),
+                      builder: (context) =>
+                          SearchView(rooms: _rooms)), // 部屋指定なし＝全体検索
                 );
               },
             ),
