@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart'
+    show rootBundle, AssetManifest; // 💡 AssetManifestをインポート
 import '../models/chat_data.dart';
 import 'chat_room_view.dart';
 import 'search_view.dart';
@@ -15,36 +15,71 @@ class HomeView extends StatefulWidget {
 
 class _HomeViewState extends State<HomeView> {
   final List<ChatRoomData> _rooms = [];
-  bool _isLoading = false;
+  bool _isLoading = true;
+  String _errorMessage = '';
 
-  Future<void> _importJsonFile() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['json'],
-      allowMultiple: true,
-    );
+  @override
+  void initState() {
+    super.initState();
+    _loadAllAssetsJson();
+  }
 
-    if (result != null) {
-      setState(() => _isLoading = true);
-      for (var fileInfo in result.files) {
-        if (fileInfo.path != null) {
-          final file = File(fileInfo.path!);
-          final jsonString = await file.readAsString(encoding: utf8);
-          final List<dynamic> localJson = json.decode(jsonString);
-          
-          final dateGroups = localJson.map((j) => DateGroup.fromJson(j)).toList();
-          final roomName = fileInfo.name.replaceAll('.json', '');
+  // 最新のFlutter仕様に合わせた自動スキャン処理
+  Future<void> _loadAllAssetsJson() async {
+    try {
+      _rooms.clear();
 
-          _rooms.removeWhere((r) => r.roomName == roomName);
-          _rooms.add(ChatRoomData(roomName: roomName, dateGroups: dateGroups));
-        }
+      // 1. 公式の専用機能を使ってアセットのマニフェストを読み込む
+      final AssetManifest assetManifest =
+          await AssetManifest.loadFromAssetBundle(rootBundle);
+
+      // 2. 登録されているアセットの一覧から、assets/フォルダ内の.jsonだけを抽出
+      final List<String> jsonPaths = assetManifest
+          .listAssets()
+          .where((String key) =>
+              key.startsWith('assets/') && key.endsWith('.json'))
+          .toList();
+
+      if (jsonPaths.isEmpty) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage =
+              'assets/ フォルダ内に .json ファイルが見つかりませんでした。\nファイルの配置や pubspec.yaml を確認してください。';
+        });
+        return;
       }
-      setState(() => _isLoading = false);
+
+      // 3. ループ処理でJSONをすべて読み込む
+      for (String path in jsonPaths) {
+        final jsonString = await rootBundle.loadString(path);
+        final List<dynamic> localJson = json.decode(jsonString);
+
+        final dateGroups = localJson.map((j) => DateGroup.fromJson(j)).toList();
+
+        // パスからファイル名（部屋名）を抽出 (例: "assets/ゆうき.json" -> "ゆうき")
+        final roomName = path.split('/').last.replaceAll('.json', '');
+
+        _rooms.add(ChatRoomData(
+          roomName: roomName,
+          dateGroups: dateGroups,
+        ));
+      }
+
+      setState(() {
+        _isLoading = false;
+        _errorMessage = ''; // エラーをクリア
+      });
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'assetsからの自動読み込みに失敗しました。\nError: $e';
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    // UI側のコードは前のままで大丈夫です！
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -56,55 +91,54 @@ class _HomeViewState extends State<HomeView> {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => SearchView(rooms: _rooms)),
+                  MaterialPageRoute(
+                      builder: (context) => SearchView(rooms: _rooms)),
                 );
               },
             ),
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF06C755)))
-          : _rooms.isEmpty
+          ? const Center(
+              child: CircularProgressIndicator(color: Color(0xFF06C755)))
+          : _errorMessage.isNotEmpty
               ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.folder_open, size: 80, color: Colors.grey),
-                      const SizedBox(height: 16),
-                      const Text('Pythonで変換したJSONファイルを選択してください'),
-                      const SizedBox(height: 24),
-                      ElevatedButton(
-                        onPressed: _importJsonFile,
-                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF06C755), foregroundColor: Colors.white),
-                        child: const Text('JSONファイルを選択'),
-                      ),
-                    ],
-                  ),
-                )
+                  child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Text(_errorMessage,
+                      style: const TextStyle(color: Colors.red),
+                      textAlign: TextAlign.center),
+                ))
               : ListView.builder(
                   itemCount: _rooms.length,
                   itemBuilder: (context, index) {
                     final room = _rooms[index];
                     return ListTile(
-                      leading: CircleAvatar(child: Text(room.roomName.isNotEmpty ? room.roomName[0] : '？')),
-                      title: Text(room.roomName),
+                      leading: CircleAvatar(
+                        backgroundColor:
+                            const Color(0xFF06C755).withOpacity(0.1),
+                        child: Text(
+                          room.roomName.isNotEmpty ? room.roomName[0] : '？',
+                          style: const TextStyle(
+                              color: Color(0xFF06C755),
+                              fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      title: Text(room.roomName,
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                       subtitle: Text('トーク履歴: ${room.dateGroups.length}日分'),
+                      trailing: const Icon(Icons.arrow_forward_ios,
+                          size: 16, color: Colors.grey),
                       onTap: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (context) => ChatRoomView(room: room)),
+                          MaterialPageRoute(
+                              builder: (context) => ChatRoomView(room: room)),
                         );
                       },
                     );
                   },
                 ),
-      floatingActionButton: _rooms.isNotEmpty
-          ? FloatingActionButton(
-              backgroundColor: const Color(0xFF06C755),
-              onPressed: _importJsonFile,
-              child: const Icon(Icons.add, color: Colors.white),
-            )
-          : null,
     );
   }
 }
